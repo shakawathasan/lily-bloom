@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Lumière Booth — AI Vintage Photo Booth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+
+  <!-- ===================== STAGE ===================== -->
+  <div id="stage">
+
+    <!-- Raw webcam feed (never shown directly, drawn onto canvas) -->
+    <video id="webcam" autoplay playsinline muted></video>
+
+    <!-- The rendered / filtered live preview -->
+    <canvas id="preview"></canvas>
+
+    <!-- Ambient light-leak / bokeh layer -->
+    <div id="lightLeaks" aria-hidden="true">
+      <div class="leak leak-a"></div>
+      <div class="leak leak-b"></div>
+      <div class="bokeh"></div>
+    </div>
+
+    <!-- Film grain layer over everything -->
+    <canvas id="grainOverlay" aria-hidden="true"></canvas>
+
+    <!-- Vignette -->
+    <div id="vignette" aria-hidden="true"></div>
+
+    <!-- ============ IDLE HINT ============ -->
+    <section id="idleHint" class="panel-fade">
+      <div class="idle-inner">
+        <div class="hand-glyphs">
+          <span>✋</span><span>✋</span>
+        </div>
+        <h1 class="brand-title">Lumière Booth</h1>
+        <p class="idle-copy">Raise both hands to wake the camera</p>
+        <div class="idle-status" id="idleStatus">Looking for you…</div>
+      </div>
+    </section>
+
+    <!-- ============ CAMERA HOUSING UI (assembles on activation) ============ -->
+    <div id="cameraRig" aria-hidden="true">
+      <div class="rig-top">
+        <div class="rig-brand">LUMIÈRE <span>· AUTOMATIC</span></div>
+        <div class="rig-lens-ring">
+          <div class="rig-lens-glass"></div>
+          <div class="rig-lens-focus" id="lensFocusRing"></div>
+        </div>
+        <div class="rig-status-lamp" id="statusLamp"></div>
+      </div>
+      <div class="rig-frame-corner tl"></div>
+      <div class="rig-frame-corner tr"></div>
+      <div class="rig-frame-corner bl"></div>
+      <div class="rig-frame-corner br"></div>
+    </div>
+
+    <!-- ============ FILTER PANEL ============ -->
+    <section id="filterPanel" class="glass-panel" aria-hidden="true">
+      <div class="panel-heading">
+        <span class="panel-eyebrow">Choose a film</span>
+        <span class="gesture-hint">swipe a hand ← → to browse</span>
+      </div>
+      <div id="filterStrip" class="filter-strip"></div>
+
+      <div class="panel-heading panel-heading-secondary">
+        <span class="panel-eyebrow">Strip length</span>
+      </div>
+      <div id="layoutChoices" class="chip-row">
+        <button class="chip" data-layout="2">2 Photos</button>
+        <button class="chip" data-layout="3">3 Photos</button>
+        <button class="chip active" data-layout="4">4 Photos · Classic</button>
+      </div>
+
+      <div class="panel-heading panel-heading-secondary">
+        <span class="panel-eyebrow">Timer</span>
+      </div>
+      <div id="timerChoices" class="chip-row">
+        <button class="chip" data-timer="5">5s</button>
+        <button class="chip active" data-timer="7">7s</button>
+        <button class="chip" data-timer="10">10s</button>
+      </div>
+
+      <button id="startCaptureBtn" class="btn-primary">
+        Start Session <span class="btn-sub">or 👍 thumbs-up to confirm</span>
+      </button>
+      <button id="cancelBtn" class="btn-ghost">✋ Cancel</button>
+    </section>
+
+    <!-- ============ COUNTDOWN ============ -->
+    <div id="countdownLayer" aria-hidden="true">
+      <div class="countdown-frame-hint" id="shotProgress"></div>
+      <div id="countdownNumber">5</div>
+      <div id="focusReticle" class="focus-reticle"></div>
+    </div>
+
+    <!-- ============ FLASH ============ -->
+    <div id="flash" aria-hidden="true"></div>
+
+    <!-- ============ PRINTER / STRIP OUTPUT ============ -->
+    <div id="printerDock" aria-hidden="true">
+      <div class="printer-body">
+        <div class="printer-slot"></div>
+      </div>
+      <div id="stripWrap">
+        <canvas id="stripCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- ============ RESULT ACTIONS ============ -->
+    <section id="resultActions" class="glass-panel" aria-hidden="true">
+      <label class="caption-field">
+        <span>Caption (optional)</span>
+        <input id="captionInput" type="text" maxlength="40" placeholder="Say something nice…" />
+      </label>
+      <div class="action-grid">
+        <button id="downloadBtn" class="btn-secondary">Download PNG</button>
+        <button id="downloadHiResBtn" class="btn-secondary">Download Hi-Res</button>
+        <button id="printBtn" class="btn-secondary">Print</button>
+        <button id="shareBtn" class="btn-secondary">Share</button>
+      </div>
+      <button id="anotherBtn" class="btn-primary">Take Another Strip</button>
+    </section>
+
+    <!-- Top-left mini status -->
+    <div id="permissionNotice" class="panel-fade">
+      <p>This experience needs your camera.<br/>Allow access to step into the booth.</p>
+      <button id="enableCamBtn" class="btn-primary">Enable Camera</button>
+    </div>
+
+    <!-- Sound toggle -->
+    <button id="soundToggle" aria-label="Toggle sound">🔊</button>
+
+  </div>
+
+  <canvas id="captureBuffer" style="display:none"></canvas>
+
+  <!-- MediaPipe Hands (loaded from CDN — requires the visitor's browser to have internet access) -->
+  <script src="./js/hands.js" crossorigin="anonymous"></script>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
